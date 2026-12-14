@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+ <title>Trạm Phòng Thông Minh BLE — Nhóm 1</title>
+ <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+ <!-- Thanh Header cố định -->
+ <header class="topbar">
+  <div class="topbar-inner">
+   <div class="brand">
+     <div class="brand-icon" aria-hidden="true"></div>
+     <div>
+      <h1>Trạm Phòng Thông Minh</h1>
+      <p class="subtitle">Arduino Nano 33 BLE Sense • Nhóm 1</p>
+     </div>
+   </div>
+
+   <div class="ble-bar">
+     <div class="conn-badge" id="connBadge" data-state="disconnected">
+      <span class="conn-dot"></span>
+      <span id="connText">Chưa kết nối</span>
+     </div>
+    <button id="btnConnect" class="btn btn-primary" type="button">
+      Kết nối BLE
+    </button>
+   </div>
+  </div>
+
+  <!-- Thanh chuyển 2 mục theo yêu cầu -->
+  <nav class="mode-tabs" aria-label="Chuyển mục hiển thị">
+   <button type="button" class="tab-btn active" data-tab="monitor" id="tabBtnMonitor">
+          Xem tín hiệu cảm biến
+   </button>
+   <button type="button" class="tab-btn" data-tab="control" id="tabBtnControl">
+           Chế độ điều khiển
+   </button>
+  </nav>
+ </header>
+
+ <!-- Cảnh báo trình duyệt không hỗ trợ Web Bluetooth -->
+ <div id="browserWarning" class="notice-banner warning hidden">
+  <div>
+   <strong>Trình duyệt hiện tại chưa bật Web Bluetooth.</strong>
+   Hãy mở trang này bằng <strong>Google Chrome</strong> hoặc <strong>Microsoft Edge</strong> (trên Laptop / Android), hoặc ứng dụng <strong>Bluefy</strong> (trên iPhone/iPad) qua địa chỉ <code>localhost</code> hoặc <code>https://</code>.
+  </div>
+ </div>
+
+ <!-- Banner Báo động An ninh Khẩn cấp (Tự động bật ở cả 2 mục khi có báo động) -->
+ <div id="alarmBanner" class="alarm-banner hidden" role="alert">
+  <div class="alarm-content">
+   <span class="alarm-icon"></span>
+   <div>
+    <strong id="alarmTitle">CẢNH BÁO AN NINH!</strong>
+    <p id="alarmDesc">Phát hiện âm thanh bất thường trong phòng.</p>
+  </div>
+ </div>
+ <div class="alarm-actions">
+  <button type="button" id="btnMuteBeep" class="btn btn-ghost-light">Tắt tiếng bíp</button>
+  <button type="button" id="btnBannerResetAlarm" class="btn btn-light-danger">Tắt báo động</button>
+ </div>
+</div>
+
+<main class="container">
+ <!-- ================================================================== -->
+ <!-- MỤC 1: XEM TÍN HIỆU CẢM BIẾN (GIÁM SÁT THỜI GIAN THỰC)               -->
+ <!-- ================================================================== -->
+ <section id="panel-monitor" class="tab-panel active">
+  <div class="status-strip">
+   <span>Chế độ hiện tại: <strong id="quickRoomMode">--</strong></span>
+   <span>Quạt/ĐH (Hysteresis): <strong id="quickFanState">--</strong></span>
+   <span>Thời gian chạy: <strong id="quickUptime">--:--:--</strong></span>
+  </div>
+
+  <!-- Lưới 6 thẻ thông số cảm biến -->
+  <div class="metrics-grid">
+   <article class="metric-card">
+    <div class="metric-header">
+      <span class="metric-label">Nhiệt độ phòng</span>
+      <span class="metric-tag" id="tagTemp">Cảm biến nhiệt</span>
+    </div>
+    <div class="metric-value"><span id="valTemp">--.-</span> <small>°C</small></div>
+    <p class="metric-sub">Đã qua bộ lọc nhiễu tín hiệu</p>
+   </article>
+
+   <article class="metric-card">
+    <div class="metric-header">
+      <span class="metric-label">Độ ẩm tương đối</span>
+  <span class="metric-tag" id="tagHum">Độ ẩm</span>
+ </div>
+ <div class="metric-value"><span id="valHum">--.-</span> <small>%RH</small></div>
+ <p class="metric-sub" id="subHum">Đang chờ dữ liệu từ mạch...</p>
+</article>
+
+<article class="metric-card highlight-card">
+ <div class="metric-header">
+  <span class="metric-label">Chỉ số nóng bức (Heat Index)</span>
+  <span class="badge" id="badgeComfort">--</span>
+ </div>
+ <div class="metric-value"><span id="valHeatIndex">--.-</span> <small>°C</small></div>
+ <p class="metric-sub">Cảm nhận nhiệt thực tế của cơ thể</p>
+</article>
+
+<article class="metric-card">
+ <div class="metric-header">
+  <span class="metric-label">Điểm sương (Dew Point)</span>
+  <span class="metric-tag">Ngưng tụ</span>
+ </div>
+ <div class="metric-value"><span id="valDewPoint">--.-</span> <small>°C</small></div>
+ <p class="metric-sub" id="subDewPoint">Chỉ số độ ẩm tuyệt đối trong phòng</p>
+</article>
+
+<article class="metric-card">
+ <div class="metric-header">
+  <span class="metric-label">Áp suất khí quyển</span>
+  <span class="badge" id="badgeWeather">--</span>
+ </div>
+ <div class="metric-value"><span id="valPressure">----.-</span> <small>hPa</small></div>
+ <p class="metric-sub">Độ dốc biến thiên: <strong id="valPressSlope">--</strong> hPa/h</p>
+</article>
+    <article class="metric-card">
+      <div class="metric-header">
+       <span class="metric-label">Ánh sáng &amp; Đèn phòng</span>
+       <span class="badge" id="badgeLightMode">--</span>
+      </div>
+      <div class="metric-value"><span id="valLux">---</span> <small>lux</small></div>
+       <p class="metric-sub">Đèn PWM: <strong id="valLightPwm">--%</strong> (<span id="valLightState">--</span>)</p>
+    </article>
+   </div>
+
+   <!-- Biểu đồ thời gian thực -->
+   <section class="card chart-section">
+    <div class="card-head">
+      <div>
+       <h2>Biểu đồ tín hiệu thời gian thực</h2>
+       <p class="card-desc">Tự động vẽ ngay khi nhận gói BLE Notify từ mạch (tối đa 60 mẫu gần nhất)</p>
+      </div>
+      <div class="chart-controls">
+       <div class="seg-group" role="group" aria-label="Chọn dữ liệu biểu đồ">
+        <button type="button" class="seg-btn active" data-series="temp">Nhiệt độ &amp; HI</button>
+        <button type="button" class="seg-btn" data-series="hum">Độ ẩm</button>
+        <button type="button" class="seg-btn" data-series="press">Áp suất &amp; Lux</button>
+       </div>
+       <div class="chart-actions">
+        <button type="button" id="btnExportCsv" class="btn btn-outline btn-sm">Xuất CSV</button>
+        <button type="button" id="btnClearChart" class="btn btn-outline btn-sm">Xóa</button>
+       </div>
+      </div>
+    </div>
+
+    <div class="chart-legend" id="chartLegend"></div>
+    <div class="canvas-wrap">
+      <canvas id="telemetryChart" width="900" height="280"></canvas>
+     </div>
+   </section>
+  </section>
+
+  <!-- ================================================================== -->
+  <!-- MỤC 2: CHẾ ĐỘ ĐIỀU KHIỂN & TRẠNG THÁI TƯƠNG TÁC                      -->
+  <!-- ================================================================== -->
+  <section id="panel-control" class="tab-panel">
+   <!-- 1. Chuyển đổi chế độ hoạt động FSM -->
+   <section class="card">
+     <div class="card-head">
+      <div>
+       <h2>Chế độ hoạt động phòng (FSM)</h2>
+        <p class="card-desc">Gửi lệnh BLE xuống mạch để chuyển trạng thái (đồng bộ trực tiếp với cử chỉ vẫy tay)</p>
+      </div>
+     </div>
+
+     <div class="mode-selector">
+      <button type="button" class="mode-card" data-mode="0">
+       <span class="mode-emoji"></span>
+       <span class="mode-title">Bình thường</span>
+       <span class="mode-detail">Đo tiện nghi 1s/lần, tự chỉnh sáng đèn, nhận tiếng vỗ tay</span>
+      </button>
+
+      <button type="button" class="mode-card" data-mode="1">
+       <span class="mode-emoji">    </span>
+       <span class="mode-title">An ninh (Đi vắng)</span>
+       <span class="mode-detail">Giám sát tiếng động lạ / kính vỡ / còi hú và báo động tức thì</span>
+      </button>
+
+      <button type="button" class="mode-card" data-mode="2">
+       <span class="mode-emoji"></span>
+       <span class="mode-title">Tiết kiệm điện</span>
+       <span class="mode-detail">Giãn chu kỳ lấy mẫu &amp; phát BLE (3s/lần), tối ưu thời lượng pin</span>
+      </button>
+     </div>
+   </section>
+
+   <!-- 2. Điều khiển Đèn & Quạt mô phỏng -->
+   <div class="control-grid">
+     <section class="card">
+      <div class="card-head">
+       <div>
+        <h2>Điều khiển Đèn phòng (PWM)</h2>
+        <p class="card-desc">Tự động theo APDS9960 hoặc chỉnh tay từ điện thoại/laptop</p>
+       </div>
+       <span class="badge" id="ctrlLightBadge">--</span>
+      </div>
+
+      <div class="btn-row">
+       <button type="button" id="btnLightAuto" class="btn btn-outline flex-1">Tự động theo ánh sáng</button>
+       <button type="button" id="btnLightManual" class="btn btn-outline flex-1">Chỉnh thủ công</button>
+      </div>
+
+      <div class="manual-box" id="manualLightBox">
+       <div class="switch-row">
+        <span>Trạng thái đèn thủ công</span>
+        <div class="btn-group-inline">
+          <button type="button" id="btnLightOn" class="btn btn-sm btn-success">Bật đèn</button>
+          <button type="button" id="btnLightOff" class="btn btn-sm btn-outline">Tắt đèn</button>
+        </div>
+       </div>
+       <div class="slider-block">
+        <div class="slider-label">
+          <label for="sliderPwm">Độ sáng PWM</label>
+          <strong id="sliderPwmVal">75%</strong>
+        </div>
+        <input type="range" id="sliderPwm" min="0" max="100" step="5" value="75" />
+       </div>
+      </div>
+     </section>
+
+     <section class="card">
+      <div class="card-head">
+       <div>
+        <h2>Quạt / Điều hòa &amp; An ninh</h2>
+        <p class="card-desc">Điều khiển Relay mô phỏng và quản lý báo động</p>
+       </div>
+       <span class="badge" id="ctrlFanBadge">--</span>
+      </div>
+
+      <div class="sub-block">
+       <span class="block-label">Chế độ Quạt / Điều hòa:</span>
+       <div class="btn-row three-cols">
+         <button type="button" class="btn btn-outline fan-mode-btn" data-fan="0">Tự động (Hysteresis)</button>
+        <button type="button" class="btn btn-outline fan-mode-btn" data-fan="1">Bật tay</button>
+        <button type="button" class="btn btn-outline fan-mode-btn" data-fan="2">Tắt tay</button>
+       </div>
+      </div>
+
+      <div class="sub-block security-box">
+       <div>
+        <span class="block-label">Trạng thái an ninh:</span>
+        <strong id="ctrlAlarmStatus" class="safe-text">An toàn</strong>
+   </div>
+   <button type="button" id="btnResetAlarm" class="btn btn-danger-outline btn-sm">
+     Xóa cảnh báo
+   </button>
+  </div>
+ </section>
+</div>
+
+<!-- 3. Tương tác không chạm & Nhật ký sự kiện -->
+<section class="card">
+ <div class="card-head">
+  <div>
+   <h2>Phản hồi tương tác &amp; Nhật ký sự kiện</h2>
+   <p class="card-desc">Hiển thị đồng bộ khi người dùng vẫy tay, vỗ tay hoặc gửi lệnh BLE</p>
+  </div>
+  <button type="button" id="btnClearLog" class="btn btn-outline btn-sm">Xóa nhật ký</button>
+ </div>
+
+ <div class="interaction-strip">
+  <div class="mini-stat">
+   <span class="mini-label">Cử chỉ tay gần nhất</span>
+   <strong id="valLastGesture">Chưa có</strong>
+  </div>
+  <div class="mini-stat">
+   <span class="mini-label">Sự kiện âm thanh gần nhất</span>
+   <strong id="valLastSound">Bình thường</strong>
+  </div>
+  <div class="mini-stat">
+   <span class="mini-label">Mức âm thanh thu được</span>
+   <div class="sound-bar-wrap">
+     <div class="sound-bar" id="barSoundLevel" style="width: 0%"></div>
+   </div>
+   <small id="valSoundPct">0%</small>
+          </div>
+      </div>
+
+      <ul id="eventLog" class="event-log" aria-live="polite">
+     <li class="log-empty">Chưa có sự kiện. Bấm "Kết nối BLE" để bắt đầu nhận dữ liệu thật từ mạch.</li>
+      </ul>
+    </section>
+   </section>
+ </main>
+
+ <footer class="footer">
+   <span>Đồ án Hệ thống Nhúng — Nhóm 1 • Phụ trách BLE &amp; Giao diện: Nguyễn Trung Hiếu</span>
+ </footer>
+
+ <script src="app.js"></script>
+</body>
+</html>
