@@ -1,0 +1,10 @@
+cat > .gitignore << 'EOF'
+build/
+*.o
+*.elf
+*.bin
+*.hex
+*.vcd
+*.log
+.vscode/
+EOF
